@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Magic Disney Princess Story Maker ✨👑</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<style>
+body {
+  background: linear-gradient(#ffdce8, #ffeef6);
+  font-family: "Cormorant Garamond", serif;
+  color: #5a0035;
+  margin: 0;
+  padding: 0;
+  text-align: center;
+}
+
+h1 {
+  font-size: 40px;
+  margin-top: 25px;
+  color: #b8005c;
+  text-shadow: 0 0 10px rgba(255, 220, 250, 1);
+}
+
+.container {
+  width: 90%;
+  max-width: 800px;
+  margin: auto;
+  background: #fff5fa;
+  border: 3px solid gold;
+  padding: 20px;
+  border-radius: 20px;
+  box-shadow: 0 0 25px rgba(255, 190, 220, 0.8);
+}
+
+label {
+  font-size: 22px;
+  font-weight: bold;
+  color: #7a0042;
+}
+
+input, textarea {
+  width: 100%;
+  padding: 12px;
+  border-radius: 10px;
+  font-size: 18px;
+  border: 2px solid #ffc2dd;
+  background: #fff0f7;
+  margin-bottom: 20px;
+}
+
+button {
+  width: 100%;
+  padding: 15px;
+  font-size: 22px;
+  border: 0;
+  border-radius: 12px;
+  color: white;
+  background: linear-gradient(45deg, #ff5fa8, #ff9ed1);
+  cursor: pointer;
+  box-shadow: 0 0 12px rgba(255, 80, 140, 0.8);
+  transition: 0.2s;
+  margin-top: 12px;
+}
+
+button:hover {
+  transform: scale(1.05);
+}
+
+#output {
+  margin-top: 30px;
+  text-align: left;
+  font-size: 20px;
+  white-space: pre-wrap;
+}
+
+/* Flipbook */
+#flipbook {
+  width: 90%;
+  max-width: 900px;
+  height: 550px;
+  margin: 40px auto;
+  border: 5px solid gold;
+  border-radius: 10px;
+  background: white;
+  box-shadow: 0 0 20px rgba(255,215,0,0.5);
+  overflow-y: scroll;
+}
+
+.page {
+  width: 100%;
+  padding: 30px;
+  font-size: 22px;
+  line-height: 1.6;
+  color: #5a0035;
+  box-sizing: border-box;
+}
+</style>
+</head>
+
+<body>
+
+<h1>✨ Magic Disney Princess Story Maker 👑</h1>
+
+<div class="container">
+  <label>🔑 Enter Gemini API Key:</label>
+  <input id="apiKey" type="password" placeholder="Enter your API key">
+
+  <label>📝 Story Thread (base idea):</label>
+  <textarea id="thread" rows="4" placeholder="Example: A little princess finds a magical flower..."></textarea>
+
+  <button onclick="generateStory()">✨ Generate Full Disney Story</button>
+
+  <div id="output"></div>
+</div>
+
+<div id="flipbook"></div>
+
+<script>
+// ----------------------------
+// 1. Generate Disney Story
+// ----------------------------
+async function generateStory() {
+  const key = document.getElementById("apiKey").value.trim();
+  const thread = document.getElementById("thread").value.trim();
+  const output = document.getElementById("output");
+
+  if (!key) return alert("Please enter your Gemini API Key!");
+  if (!thread) return alert("Please enter a story thread!");
+
+  output.innerHTML = "⏳ Creating your magical Disney story...";
+
+  const storyPrompt = `
+Create a 6-scene Classic Disney-style story inspired by:
+
+"${thread}"
+
+Use soft colors, gentle emotions, princess-style storytelling.
+
+For each scene include:
+1. Scene title
+2. 3–5 sentence story
+3. Disney vintage soft-color image prompt
+4. Classic Disney Princess voiceover (soft, elegant, warm tone)
+
+Output in JSON:
+{
+ "story_title":"",
+ "scenes":[
+   {"id":1,"title":"","text":"","image_prompt":"","voiceover":""}
+ ]
+}
+`;
+
+  const res = await fetch(
+    "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=" + key,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: storyPrompt }] }]
+      })
+    }
+  );
+
+  const data = await res.json();
+  const text = data.candidates[0].content.parts[0].text;
+
+  let story = {};
+  try {
+    story = JSON.parse(text);
+  } catch (e) {
+    output.innerHTML = "❌ Error parsing story. Try again.";
+    return;
+  }
+
+  window.disneyStory = story;
+
+  output.innerHTML = `<h2>💖 ${story.story_title}</h2>`;
+
+  story.scenes.forEach(scene => {
+    output.innerHTML += `
+      <h3>Scene ${scene.id}: ${scene.title}</h3>
+      <p>${scene.text}</p>
+      <p><b>Voice:</b> ${scene.voiceover}</p>
+      <p><i>Image Prompt:</i> ${scene.image_prompt}</p>
+      <hr>`;
+  });
+
+  await generateImages(key);
+  buildFlipbook();
+}
+
+// ----------------------------
+// 2. Generate Disney Images
+// ----------------------------
+async function generateImages(key) {
+  const story = window.disneyStory;
+  const output = document.getElementById("output");
+
+  output.innerHTML += "<h2>🎨 Creating Disney-style images...</h2>";
+
+  for (let i = 0; i < 6; i++) {
+    const prompt = story.scenes[i].image_prompt;
+
+    const imgRes = await fetch(
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateImage?key=" + key,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          prompt: prompt,
+          size: "1024x1024"
+        })
+      }
+    );
+
+    const imgData = await imgRes.json();
+    const base64 = imgData.images[0].data;
+    const url = "data:image/png;base64," + base64;
+    story.scenes[i].image_url = url;
+  }
+
+  output.innerHTML += "<h2>✨ Images ready!</h2>";
+}
+
+// ----------------------------
+// 3. Build Flipbook
+// ----------------------------
+function buildFlipbook() {
+  const fb = document.getElementById("flipbook");
+  const story = window.disneyStory;
+
+  fb.innerHTML = "";
+
+  story.scenes.forEach(scene => {
+    const page = document.createElement("div");
+    page.className = "page";
+
+    page.innerHTML = `
+      <h2>${scene.title}</h2>
+      <img src="${scene.image_url}" style="width:100%; border-radius:12px; margin:15px 0;">
+      <p>${scene.text}</p>
+    `;
+
+    fb.appendChild(page);
+  });
+}
+</script>
+
+
+<!-- PART 3: FFmpeg + PDF + Voice + Music -->
+<script src="https://cdn.jsdelivr.net/npm/ffmpeg.js/ffmpeg-mp4.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+<script>
+// ----------------------------
+// 4. Generate Princess Voiceovers
+// ----------------------------
+async function generateVoiceovers(key) {
+  const story = window.disneyStory;
+  const output = document.getElementById("output");
+
+  output.innerHTML += "<h2>🎤 Generating Princess voiceovers...</h2>";
+
+  for (let i = 0; i < story.scenes.length; i++) {
+    const text = story.scenes[i].voiceover;
+
+    const res = await fetch(
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateSpeech?key=" + key,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          text: text,
+          voice: "female_soft_elegant_princess"
+        })
+      }
+    );
+
+    const data = await res.json();
+    story.scenes[i].voice_base64 = data.audio.data;
+  }
+
+  output.innerHTML += "<h2>✨ Voiceover Ready!</h2>";
+}
+
+// ----------------------------
+// 5. Generate Background Music
+// ----------------------------
+async function generateMusic(key) {
+  const prompt = `
+Create soft classical background music in a gentle princess style:
+- Harp
+- Soft violins
+- Fairytale mood
+Duration: 45 seconds
+`;
+
+  const res = await fetch(
+    "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateMusic?key=" + key,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt })
+    }
+  );
+
+  const data = await res.json();
+  window.musicBase64 = data.audio.data;
+}
+
+// ----------------------------
+// 6. Build MP4 Video
+// ----------------------------
+async function generateVideo() {
+  const story = window.disneyStory;
+  const output = document.getElementById("output");
+
+  output.innerHTML += "<h2>🎬 Creating HD video...</h2>";
+
+  const ffmpeg = await FFmpeg.createFFmpeg({ log: false });
+  await ffmpeg.load();
+
+  ffmpeg.FS('writeFile', 'music.mp3', base64ToBytes(window.musicBase64));
+
+  for (let i = 0; i < story.scenes.length; i++) {
+    ffmpeg.FS('writeFile', `img${i}.png`, base64ToBytes(story.scenes[i].image_url.split(",")[1]));
+    ffmpeg.FS('writeFile', `voice${i}.mp3`, base64ToBytes(story.scenes[i].voice_base64));
+  }
+
+  let concatList = "";
+  for (let i = 0; i < story.scenes.length; i++) {
+    concatList += `file img${i}.png\nfile voice${i}.mp3\n`;
+  }
+
+  ffmpeg.FS('writeFile', 'timeline.txt', new TextEncoder().encode(concatList));
+
+  await ffmpeg.run(
+    "-f", "concat",
+    "-safe", "0",
+    "-i", "timeline.txt",
+    "-i", "music.mp3",
+    "-c:v", "libx264",
+    "-c:a", "aac",
+    "output.mp4"
+  );
+
+  const data = ffmpeg.FS('readFile', 'output.mp4');
+  const videoBlob = new Blob([data.buffer], { type: "video/mp4" });
+  const url = URL.createObjectURL(videoBlob);
+
+  const dl = document.createElement("a");
+  dl.href = url;
+  dl.download = "disney_story.mp4";
+  dl.click();
+}
+
+// ----------------------------
+// 7. Build PDF Storybook
+// ----------------------------
+async function generatePDF() {
+  const { jsPDF } = window.jspdf;
+  const pdf = new jsPDF();
+  const story = window.disneyStory;
+
+  pdf.setFont("Times", "bold");
+  pdf.setFontSize(28);
+  pdf.text(story.story_title, 20, 50);
+  pdf.setFontSize(16);
+  pdf.text("A Magical Disney Story", 20, 70);
+
+  for (let i = 0; i < story.scenes.length; i++) {
+    pdf.addPage();
+    pdf.setFont("Times", "bold");
+    pdf.setFontSize(22);
+    pdf.text(story.scenes[i].title, 20, 30);
+
+    pdf.setFont("Times", "normal");
+    pdf.setFontSize(14);
+    pdf.text(story.scenes[i].text, 20, 50, { maxWidth: 170 });
+
+    pdf.addImage(story.scenes[i].image_url, "PNG", 20, 120, 160, 120);
+    pdf.text(`Page ${i + 1}`, 170, 290);
+  }
+
+  pdf.save("Disney_Storybook.pdf");
+}
+
+// ---------------------------------------
+// Helper: Base64 → Bytes
+// ---------------------------------------
+function base64ToBytes(base64) {
+  const binary = atob(base64);
+  const len = binary.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+</script>
+
+<div style="margin: 50px;">
+  <button onclick="generateVoiceovers(apiKey.value)">🎤 Generate Princess Voice</button>
+  <button onclick="generateMusic(apiKey.value)">🎶 Generate Background Music</button>
+  <button onclick="generateVideo()">🎬 Download MP4 Video</button>
+  <button onclick="generatePDF()">📕 Download PDF Storybook</button>
+</div>
+
+</body>
+</html>
